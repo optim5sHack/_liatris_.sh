@@ -18,31 +18,17 @@ else
 fi
 
 # ----------------------------------------------------------------
-# INSTALO BASICOS
-# ----------------------------------------------------------------
-echo -e "${YELLOW}Instalación de herramientas básicas: ${NC}"
-read -p "¿Quieres instalar herramientas básicas? (s/n): " respuestainstalacionesbasicas
-
-if [[ "$respuestainstalacionesbasicas" =~ ^[sS]$ ]]; then
-    apt install -y nmap tcpdump\
-    iputils-ping lm-sensors iproute2 sudo vim iproute2 curl btop iftop lsof openssh-server \
-    lsb-release wget sysstat snmp snmpd tcpdump \
-    ngrep iptraf-ng mlocate plocate tar gzip tree ca-certificates \
-    screen man-db mailutils dnsutils rsyslog locales snmp snmpd smartmontools
-else
-    echo "Continuando con la instalación..."
-fi
-
-# ----------------------------------------------------------------
 # INSTALO HERRAMIENTAS
 # ----------------------------------------------------------------
-echo -e "${YELLOW}Instalar herramientas hacking: ${NC}"
+echo -e "${YELLOW}Instalar herramientas hacking y básicos de Linux: ${NC}"
 read -p "¿Quieres instalar herramientas de pentesting? (s/n): " respuestainstalaciones
 
 if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
-    apt install -y nmap john hydra sqlmap whatweb tshark exiftool aircrack-ng
-    echo "Paquetes de ciberseguridad instalados:"
-    echo "nmap, john, hydra, sqlmap, whatweb, tshark, exiftool, aircrack-ng."
+    apt install -y nmap john hydra sqlmap whatweb tshark exiftool aircrack-ng 
+    echo "Paquetes de ciberseguridad instalados..."
+    apt install -y snmp snmpd gzip tree ca-certificates tar lm-sensors sudo btop \
+    lsof iftop man-db mailutils dnsutils rsyslog smartmontools 
+    echo "Paquetes básicos instalados..."
 else
     echo "Continuando con la instalación..."
 fi
