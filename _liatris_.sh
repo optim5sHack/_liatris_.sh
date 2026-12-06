@@ -371,30 +371,8 @@ else
 fi
 
 # ----------------------------------------------------------------
-# DESHABILITAR IPV6
-# ----------------------------------------------------------------
-echo -e "${YELLOW}Deshabilitar ipv6: ${NC}"
-read -p "¿Deseas deshabilitar ipv6? (s/n): " respuestaipv6
-
-if [[ "$respuestaipv6" =~ ^[sS]$ ]]; then
-    # Reinicio red
-    systemctl restart networking
-
-    # Deshabilito IPv6
-    echo -e "# Deshabilitamos IPv6\nnet.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1" >> /etc/sysctl.conf
-sysctl -p
-      
-    # Compruebo que no devuelve IPV6
-    ip -6 addr show
-
-else
-    echo "Continuando con la instalación..."
-fi
-
-# ----------------------------------------------------------------
 # CONFIGURACION DE RED (ETHERNET / WIFI)
 # ----------------------------------------------------------------
-
 echo -e "${YELLOW}Configuracion de red: ${NC}"
 read -p "¿Deseas configurar una interfaz de red? (s/n): " respuestared
 
@@ -404,7 +382,7 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
         exit 1
     fi
 
-    # Validar IPv4
+    # Validar IPv4 (cuatro octetos entre 0 y 255)
     validar_ipv4() {
         local ip="$1"
         local octeto
@@ -439,7 +417,7 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
         return 0
     }
 
-    # Convertir prefijo CIDR a mascara
+    # Convertir prefijo CIDR a mascara de subred (ej. 255.255.255.0)
     prefijo_a_mascara() {
         local prefijo="$1"
         local mascara=""
@@ -456,7 +434,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
             else
                 octeto=0
             fi
-
             mascara+="${mascara:+.}$octeto"
         done
 
@@ -467,7 +444,7 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
     echo
     echo "Interfaces detectadas:"
     ip -br link
-
+    # opción de confgiuración de red
     echo
     echo "Tipo de conexion:"
     echo "1) Ethernet"
@@ -486,19 +463,16 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
             echo "Opcion incorrecta."
             exit 1
             ;;
-
     esac
 
     # Mostrar interfaces disponibles
     echo
-
     if [[ "$tipo" == "wifi" ]]; then
         echo "Interfaces WiFi:"
 
         for i in /sys/class/net/*; do
             [[ -d "$i/wireless" ]] && basename "$i"
         done
-
     else
         echo "Interfaces Ethernet:"
 
@@ -509,7 +483,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
 
             echo "$interfaz_tmp"
         done
-
     fi
 
     # Seleccionar interface
@@ -521,19 +494,16 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
 
         echo "Interfaz incorrecta."
         exit 1
-
     fi
 
     if [[ "$tipo" == "wifi" && ! -d "/sys/class/net/$interfaz/wireless" ]]; then
         echo "La interfaz seleccionada no es WiFi."
         exit 1
-
     fi
 
     if [[ "$tipo" == "ethernet" && -d "/sys/class/net/$interfaz/wireless" ]]; then
         echo "La interfaz seleccionada es WiFi."
         exit 1
-
     fi
 
     # Configuración Wifi
@@ -544,7 +514,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
         fi
 
         read -p "Introduce el SSID: " ssid
-
         read -s -p "Introduce la contraseña WiFi: " password
         echo
 
@@ -553,7 +522,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
 
             echo "SSID incorrecto."
             exit 1
-
         fi
 
         if [[ ${#password} -lt 8 || ${#password} -gt 63 ||
@@ -561,7 +529,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
 
             echo "Contraseña WPA incorrecta."
             exit 1
-
         fi
     fi
 
@@ -572,7 +539,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
     echo "2) Fija (Estatica)"
 
     read -p "Selecciona una opcion: " tipo_ip
-
     case "$tipo_ip" in
         1)
             metodo="dhcp"
@@ -602,6 +568,11 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
 
             read -p "Introduce DNS (ej: 1.1.1.1 8.8.8.8): " dns
 
+            if [[ -z "$dns" ]]; then
+                echo "Debes introducir al menos un DNS."
+                exit 1
+            fi
+
             for servidor_dns in $dns; do
                 if ! validar_ipv4 "$servidor_dns"; then
                     echo "DNS incorrecto: $servidor_dns"
@@ -610,7 +581,6 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
             done
             ;;
         *)
-
             echo "Opcion incorrecta."
             exit 1
             ;;
@@ -619,12 +589,21 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
     # Preparar archivos de configuración
     mkdir -p /etc/network/interfaces.d
     fecha=$(date +%Y%m%d_%H%M%S)
+    archivo="/etc/network/interfaces.d/$interfaz"
 
-    if [[ "$interfaz" == "enp0s1" ]]; then
-        archivo="/etc/network/interfaces"
-    else
-        archivo="/etc/network/interfaces.d/$interfaz"
+    # Copia de archivo principal
+    if [[ -f /etc/network/interfaces ]]; then
+        cp -a /etc/network/interfaces "/etc/network/interfaces.backup_$fecha"
     fi
+
+    # Archivo principal delega la configuración
+    cat > /etc/network/interfaces <<EOF
+# Configuracion general de red
+source /etc/network/interfaces.d/*
+
+auto lo
+iface lo inet loopback
+EOF
 
     # Copia de seguridad
     if [[ -f "$archivo" ]]; then
@@ -635,20 +614,7 @@ if [[ "$respuestared" =~ ^[sS]$ ]]; then
     # Generar configuración
     temporal=$(mktemp)
 
-    if [[ "$interfaz" == "enp0s1" ]]; then
-        cat > "$temporal" <<EOF
-# Configuracion de red
-# Generado automaticamente
-
-source /etc/network/interfaces.d/*
-
-auto lo
-iface lo inet loopback
-
-EOF
-    fi
-
-    cat >> "$temporal" <<EOF
+    cat > "$temporal" <<EOF
 # Interfaz $interfaz
 
 allow-hotplug $interfaz
@@ -674,11 +640,6 @@ EOF
     dns-nameservers $dns
 EOF
     fi
-
-    # Configuración ipv6
-    cat >> "$temporal" <<EOF
-iface $interfaz inet6 auto
-EOF
 
     # Guardar configuración
     if [[ "$tipo" == "wifi" ]]; then
@@ -728,6 +689,27 @@ EOF
 
 else
     echo "Continuando con la instalacion..."
+fi
+
+# ----------------------------------------------------------------
+# DESHABILITAR IPV6
+# ----------------------------------------------------------------
+echo -e "${YELLOW}Deshabilitar ipv6: ${NC}"
+read -p "¿Deseas deshabilitar ipv6? (s/n): " respuestaipv6
+
+if [[ "$respuestaipv6" =~ ^[sS]$ ]]; then
+    # Reinicio red
+    systemctl restart networking
+
+    # Deshabilito IPv6
+    echo -e "# Deshabilitamos IPv6\nnet.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1" >> /etc/sysctl.conf
+sysctl -p
+      
+    # Compruebo que no devuelve IPV6
+    ip -6 addr show
+
+else
+    echo "Continuando con la instalación..."
 fi
 
 # ----------------------------------------------------------------
