@@ -34,61 +34,61 @@ fi
 # ----------------------------------------------------------------
 # INSTALO HERRAMIENTAS HACKING
 # ----------------------------------------------------------------
-
-echo -e "${YELLOW}Instalar herramientas de hacking y básicos de Linux: ${NC}"
+echo -e "${YELLOW}Instalar herramientas de hacking y básicos de Linux:${NC}"
 read -r -p "¿Quieres instalar herramientas de pentesting? (s/n): " respuestainstalaciones
 
 if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
+    # Comprobar permisos de administrador
+    if [[ $EUID -ne 0 ]]; then
+        echo -e "${RED}Ejecuta este script como root.${NC}"
+        exit 1
+    fi
 
     echo -e "${YELLOW}Actualizando repositorios...${NC}"
-    apt update
 
-    echo -e "${YELLOW}Instalando herramientas de ciberseguridad...${NC}"
+    apt update || {
+        echo -e "${RED}Error actualizando repositorios.${NC}"
+        exit 1
+    }
 
-    apt install -y \
+    # Lista de paquetes
+    paquetes=(
         # Red y reconocimiento
-        nmap masscan arp-scan fping traceroute mtr-tiny iproute2 net-tools \
-        tcpdump tshark netcat-openbsd socat whois curl wget dnsutils \
-        ngrep nbtscan snmp \
-        \
+        nmap masscan arp-scan fping traceroute mtr-tiny
+        iproute2 net-tools tcpdump tshark netcat-openbsd
+        socat whois curl wget dnsutils ngrep nbtscan snmp
         # Windows, SMB, LDAP y Active Directory
-        smbclient ldap-utils krb5-user samba-common-bin \
-        \
-        # Fuerza bruta y auditoría de contraseñas
-        john hashcat hydra \
-        \
+        smbclient ldap-utils krb5-user samba-common-bin
+        # Fuerza bruta y contraseñas
+        john hashcat hydra
         # WiFi y Bluetooth
-        aircrack-ng iw wireless-tools bluez wavemon \
-        \
+        aircrack-ng iw wireless-tools bluez wavemon
         # Web y TLS
-        mitmproxy ffuf gobuster whatweb nikto sqlmap sslscan wafw00f \
-        httpie \
-        \
+        mitmproxy ffuf gobuster whatweb nikto sqlmap
+        sslscan wafw00f httpie
         # Criptografía
-        openssl gnupg age \
-        \
+        openssl gnupg age
         # Linux y auditoría
-        lynis lsof strace auditd chkrootkit rkhunter inotify-tools \
-        \
-        # Forense, malware y análisis de tráfico
-        sleuthkit yara clamav binwalk exiftool foremost zeek suricata \
-        \
+        lynis lsof strace auditd chkrootkit rkhunter
+        inotify-tools
+        # Forense y análisis de malware
+        sleuthkit yara clamav binwalk exiftool foremost
+        zeek suricata
         # Ingeniería inversa
-        gdb radare2 checksec \
-        \
+        gdb radare2 checksec
         # Bases de datos y utilidades
-        sqlite3 postgresql-client mariadb-client redis-tools jq yq \
-        ripgrep fd-find fzf tmux shellcheck git \
-        \
+        sqlite3 postgresql-client mariadb-client redis-tools
+        jq yq ripgrep fd-find fzf tmux shellcheck git
         # Python y automatización
         python3 python3-venv python3-pip pipx
+    )
 
-    if [[ $? -eq 0 ]]; then
+    echo -e "${YELLOW}Instalando ${#paquetes[@]} paquetes...${NC}"
+    if apt install -y "${paquetes[@]}"; then
         echo -e "${GREEN}Paquetes de ciberseguridad instalados correctamente.${NC}"
     else
         echo -e "${RED}Se han producido errores durante la instalación.${NC}"
     fi
-
 else
     echo "Continuando con la instalación..."
 fi
