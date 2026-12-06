@@ -371,6 +371,60 @@ else
 fi
 
 # ----------------------------------------------------------------
+# DESHABILITAR IPV6
+# ----------------------------------------------------------------
+echo -e "${YELLOW}Deshabilitar ipv6: ${NC}"
+read -p "¿Deseas deshabilitar ipv6? (s/n): " respuestaipv6
+
+if [[ "$respuestaipv6" =~ ^[sS]$ ]]; then
+    # Reinicio red
+    systemctl restart networking
+
+    # Deshabilito IPv6
+    echo -e "# Deshabilitamos IPv6\nnet.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1" >> /etc/sysctl.conf
+sysctl -p
+      
+    # Compruebo que no devuelve IPV6
+    ip -6 addr show
+
+else
+    echo "Continuando con la instalación..."
+fi
+
+# ----------------------------------------------------------------
+# ARCHIVO SWAP
+# ----------------------------------------------------------------
+echo -e "${YELLOW}Configuración de archivo swap: ${NC}"
+read -p "¿Deseas crear un archivo swap? (s/n): " respuestaswap
+
+if [[ "$respuestaswap" =~ ^[sS]$ ]]; then
+    read -p "Introduce en GB el total de memoria (ej: 2G, 4G, 8G): " new_swap
+    # crear archivo swap de XGB
+    sudo fallocate -l "$new_swap" /swapfile
+    
+    # dar permisos correctos
+    sudo chmod 600 /swapfile
+    
+    # formatear como swap
+    mkswap /swapfile
+    
+    # activar swap
+    sudo swapon /swapfile
+    
+    # verificar que está activo
+    swapon --show
+    free -h
+    
+    # para que el swapfile se active en cada arranque, añade esta línea a /etc/fstab
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+    echo "Configuración completada con archivo swap: /swapfile - "$respuestaswap"B."
+
+else
+    echo "Continuando con la instalación..."
+fi
+
+# ----------------------------------------------------------------
 # CONFIGURACION DE RED (ETHERNET / WIFI)
 # ----------------------------------------------------------------
 echo -e "${YELLOW}Configuracion de red: ${NC}"
@@ -689,60 +743,6 @@ EOF
 
 else
     echo "Continuando con la instalacion..."
-fi
-
-# ----------------------------------------------------------------
-# DESHABILITAR IPV6
-# ----------------------------------------------------------------
-echo -e "${YELLOW}Deshabilitar ipv6: ${NC}"
-read -p "¿Deseas deshabilitar ipv6? (s/n): " respuestaipv6
-
-if [[ "$respuestaipv6" =~ ^[sS]$ ]]; then
-    # Reinicio red
-    systemctl restart networking
-
-    # Deshabilito IPv6
-    echo -e "# Deshabilitamos IPv6\nnet.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1" >> /etc/sysctl.conf
-sysctl -p
-      
-    # Compruebo que no devuelve IPV6
-    ip -6 addr show
-
-else
-    echo "Continuando con la instalación..."
-fi
-
-# ----------------------------------------------------------------
-# ARCHIVO SWAP
-# ----------------------------------------------------------------
-echo -e "${YELLOW}Configuración de archivo swap: ${NC}"
-read -p "¿Deseas crear un archivo swap? (s/n): " respuestaswap
-
-if [[ "$respuestaswap" =~ ^[sS]$ ]]; then
-    read -p "Introduce en GB el total de memoria (ej: 2G, 4G, 8G): " new_swap
-    # crear archivo swap de XGB
-    sudo fallocate -l "$new_swap" /swapfile
-    
-    # dar permisos correctos
-    sudo chmod 600 /swapfile
-    
-    # formatear como swap
-    mkswap /swapfile
-    
-    # activar swap
-    sudo swapon /swapfile
-    
-    # verificar que está activo
-    swapon --show
-    free -h
-    
-    # para que el swapfile se active en cada arranque, añade esta línea a /etc/fstab
-    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-
-    echo "Configuración completada con archivo swap: /swapfile - "$respuestaswap"B."
-
-else
-    echo "Continuando con la instalación..."
 fi
 
 # ----------------------------------------------------------------
