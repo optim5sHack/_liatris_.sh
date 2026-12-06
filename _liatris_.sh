@@ -392,6 +392,345 @@ else
 fi
 
 # ----------------------------------------------------------------
+# CONFIGURACION DE RED (ETHERNET / WIFI)
+# ----------------------------------------------------------------
+
+echo -e "${YELLOW}Configuracion de red: ${NC}"
+read -p "¿Deseas configurar una interfaz de red? (s/n): " respuestared
+
+if [[ "$respuestared" =~ ^[sS]$ ]]; then
+    if [[ $EUID -ne 0 ]]; then
+        echo "Ejecuta el script como root."
+        exit 1
+    fi
+
+    # Validar IPv4
+    validar_ipv4() {
+        local ip="$1"
+        local octeto
+        local -a partes
+
+        [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+
+        IFS='.' read -r -a partes <<< "$ip"
+
+        for octeto in "${partes[@]}"; do
+            (( 10#$octeto <= 255 )) || return 1
+        done
+
+        return 0
+    }
+
+    # Validar IP con prefijo CIDR
+    validar_ip() {
+        local ip="$1"
+        local direccion
+        local prefijo
+
+        [[ "$ip" == */* ]] || return 1
+
+        direccion="${ip%/*}"
+        prefijo="${ip#*/}"
+
+        validar_ipv4 "$direccion" || return 1
+        [[ "$prefijo" =~ ^[0-9]{1,2}$ ]] || return 1
+        (( 10#$prefijo <= 32 )) || return 1
+
+        return 0
+    }
+
+    # Convertir prefijo CIDR a mascara
+    prefijo_a_mascara() {
+        local prefijo="$1"
+        local mascara=""
+        local bits=$prefijo
+        local octeto
+
+        for ((i=0; i<4; i++)); do
+            if (( bits >= 8 )); then
+                octeto=255
+                ((bits-=8))
+            elif (( bits > 0 )); then
+                octeto=$((256 - 2**(8-bits)))
+                bits=0
+            else
+                octeto=0
+            fi
+
+            mascara+="${mascara:+.}$octeto"
+        done
+
+        echo "$mascara"
+    }
+
+    # Dectección de interfaces
+    echo
+    echo "Interfaces detectadas:"
+    ip -br link
+
+    echo
+    echo "Tipo de conexion:"
+    echo "1) Ethernet"
+    echo "2) WiFi"
+
+    read -p "Opcion: " tipo_red
+
+    case "$tipo_red" in
+        1)
+            tipo="ethernet"
+            ;;
+        2)
+            tipo="wifi"
+            ;;
+        *)
+            echo "Opcion incorrecta."
+            exit 1
+            ;;
+
+    esac
+
+    # Mostrar interfaces disponibles
+    echo
+
+    if [[ "$tipo" == "wifi" ]]; then
+        echo "Interfaces WiFi:"
+
+        for i in /sys/class/net/*; do
+            [[ -d "$i/wireless" ]] && basename "$i"
+        done
+
+    else
+        echo "Interfaces Ethernet:"
+
+        for i in /sys/class/net/*; do
+            interfaz_tmp=$(basename "$i")
+            [[ "$interfaz_tmp" == "lo" ]] && continue
+            [[ -d "$i/wireless" ]] && continue
+
+            echo "$interfaz_tmp"
+        done
+
+    fi
+
+    # Seleccionar interface
+    read -p "Introduce el nombre de la interfaz: " interfaz
+
+    if [[ ! "$interfaz" =~ ^[a-zA-Z0-9_.:-]+$ ]] ||
+       [[ ! -e "/sys/class/net/$interfaz" ]] ||
+       [[ "$interfaz" == "lo" ]]; then
+
+        echo "Interfaz incorrecta."
+        exit 1
+
+    fi
+
+    if [[ "$tipo" == "wifi" && ! -d "/sys/class/net/$interfaz/wireless" ]]; then
+        echo "La interfaz seleccionada no es WiFi."
+        exit 1
+
+    fi
+
+    if [[ "$tipo" == "ethernet" && -d "/sys/class/net/$interfaz/wireless" ]]; then
+        echo "La interfaz seleccionada es WiFi."
+        exit 1
+
+    fi
+
+    # Configuración Wifi
+    if [[ "$tipo" == "wifi" ]]; then
+        if ! command -v wpa_passphrase &>/dev/null; then
+            echo "Instalando wpasupplicant..."
+            apt install -y wpasupplicant
+        fi
+
+        read -p "Introduce el SSID: " ssid
+
+        read -s -p "Introduce la contraseña WiFi: " password
+        echo
+
+        if [[ -z "$ssid" || ${#ssid} -gt 32 ||
+              "$ssid" == *\"* || "$ssid" == *\\* ]]; then
+
+            echo "SSID incorrecto."
+            exit 1
+
+        fi
+
+        if [[ ${#password} -lt 8 || ${#password} -gt 63 ||
+              "$password" == *\"* || "$password" == *\\* ]]; then
+
+            echo "Contraseña WPA incorrecta."
+            exit 1
+
+        fi
+    fi
+
+    # Seleccionar tip ip
+    echo
+    echo "Configuracion IP:"
+    echo "1) Dinamica (DHCP)"
+    echo "2) Fija (Estatica)"
+
+    read -p "Selecciona una opcion: " tipo_ip
+
+    case "$tipo_ip" in
+        1)
+            metodo="dhcp"
+            ;;
+        2)
+            metodo="static"
+            echo
+            echo "Configuracion IP estatica:"
+
+            read -p "Introduce IP/prefijo (ej: 192.168.1.100/24): " nueva_ip
+
+            if ! validar_ip "$nueva_ip"; then
+                echo "IP o prefijo incorrectos."
+                exit 1
+            fi
+
+            direccion="${nueva_ip%/*}"
+            prefijo="${nueva_ip#*/}"
+            mascara=$(prefijo_a_mascara "$prefijo")
+
+            read -p "Introduce gateway (ej: 192.168.1.1): " gateway
+
+            if ! validar_ipv4 "$gateway"; then
+                echo "Gateway incorrecto."
+                exit 1
+            fi
+
+            read -p "Introduce DNS (ej: 1.1.1.1 8.8.8.8): " dns
+
+            for servidor_dns in $dns; do
+                if ! validar_ipv4 "$servidor_dns"; then
+                    echo "DNS incorrecto: $servidor_dns"
+                    exit 1
+                fi
+            done
+            ;;
+        *)
+
+            echo "Opcion incorrecta."
+            exit 1
+            ;;
+    esac
+
+    # Preparar archivos de configuración
+    mkdir -p /etc/network/interfaces.d
+    fecha=$(date +%Y%m%d_%H%M%S)
+
+    if [[ "$interfaz" == "enp0s1" ]]; then
+        archivo="/etc/network/interfaces"
+    else
+        archivo="/etc/network/interfaces.d/$interfaz"
+    fi
+
+    # Copia de seguridad
+    if [[ -f "$archivo" ]]; then
+        cp -a "$archivo" "$archivo.backup_$fecha"
+        echo "Copia de seguridad creada."
+    fi
+
+    # Generar configuración
+    temporal=$(mktemp)
+
+    if [[ "$interfaz" == "enp0s1" ]]; then
+        cat > "$temporal" <<EOF
+# Configuracion de red
+# Generado automaticamente
+
+source /etc/network/interfaces.d/*
+
+auto lo
+iface lo inet loopback
+
+EOF
+    fi
+
+    cat >> "$temporal" <<EOF
+# Interfaz $interfaz
+
+allow-hotplug $interfaz
+
+iface $interfaz inet $metodo
+EOF
+
+    # Configuración Wifi
+    if [[ "$tipo" == "wifi" ]]; then
+        cat >> "$temporal" <<EOF
+    wpa-ssid "$ssid"
+    wpa-psk "$password"
+EOF
+    fi
+
+    # Configuración Wifi estática
+    if [[ "$metodo" == "static" ]]; then
+
+        cat >> "$temporal" <<EOF
+    address $direccion
+    netmask $mascara
+    gateway $gateway
+    dns-nameservers $dns
+EOF
+    fi
+
+    # Configuración ipv6
+    cat >> "$temporal" <<EOF
+iface $interfaz inet6 auto
+EOF
+
+    # Guardar configuración
+    if [[ "$tipo" == "wifi" ]]; then
+        install -m 600 "$temporal" "$archivo"
+    else
+        install -m 644 "$temporal" "$archivo"
+    fi
+
+    rm -f "$temporal"
+
+    echo
+    echo "Configuracion guardada correctamente."
+    echo "Archivo: $archivo"
+
+    # Mostrar configuración
+    echo
+    echo "Configuracion generada:"
+    cat "$archivo"
+
+    # Aplicar configuración
+    echo
+
+    if [[ -n "${SSH_CONNECTION:-}" ]]; then
+        echo "ATENCION: Estas conectado por SSH."
+        echo "No se reiniciara la interfaz automaticamente."
+        echo "Los cambios se aplicaran durante una ventana de mantenimiento."
+    else
+
+        read -p "¿Deseas aplicar ahora la configuracion? (s/n): " aplicar
+
+        if [[ "$aplicar" =~ ^[sS]$ ]]; then
+            echo "Aplicando configuracion..."
+            ifdown "$interfaz" 2>/dev/null || true
+            ifup "$interfaz"
+
+            echo
+            echo "Estado de las interfaces:"
+            ip -br addr
+
+            echo
+            echo "Tabla de rutas:"
+            ip route
+        else
+            echo "Configuracion guardada sin aplicar."
+        fi
+    fi
+
+else
+    echo "Continuando con la instalacion..."
+fi
+
+# ----------------------------------------------------------------
 # ARCHIVO SWAP
 # ----------------------------------------------------------------
 echo -e "${YELLOW}Configuración de archivo swap: ${NC}"
