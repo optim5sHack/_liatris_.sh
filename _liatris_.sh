@@ -34,48 +34,61 @@ fi
 # ----------------------------------------------------------------
 # INSTALO HERRAMIENTAS HACKING
 # ----------------------------------------------------------------
-echo -e "${YELLOW}Instalar herramientas hacking y básicos de Linux: ${NC}"
-read -p "¿Quieres instalar herramientas de pentesting? (s/n): " respuestainstalaciones
+
+echo -e "${YELLOW}Instalar herramientas de hacking y básicos de Linux: ${NC}"
+read -r -p "¿Quieres instalar herramientas de pentesting? (s/n): " respuestainstalaciones
 
 if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
-    apt install -y 
-    
-    # Red y reconocimiento
-    nmap masscan arp-scan fping traceroute mtr-tiny iproute2 net-tools
-    tcpdump tshark netcat-openbsd socat whois curl wget dnsutils
-    bind9-dnsutils ngrep nbtscan snmp
 
-    # Windows, SMB, LDAP y Active Directory
-    smbclient ldap-utils krb5-user samba-common-bin
+    echo -e "${YELLOW}Actualizando repositorios...${NC}"
+    apt update
 
-    # Fuerza bruta
-    john kaonashi
+    echo -e "${YELLOW}Instalando herramientas de ciberseguridad...${NC}"
 
-    # WiFi / Bluetooth
-    aircrack-ng iw wireless-tools bluez wavemon
+    apt install -y \
+        # Red y reconocimiento
+        nmap masscan arp-scan fping traceroute mtr-tiny iproute2 net-tools \
+        tcpdump tshark netcat-openbsd socat whois curl wget dnsutils \
+        ngrep nbtscan snmp \
+        \
+        # Windows, SMB, LDAP y Active Directory
+        smbclient ldap-utils krb5-user samba-common-bin \
+        \
+        # Fuerza bruta y auditoría de contraseñas
+        john hashcat hydra \
+        \
+        # WiFi y Bluetooth
+        aircrack-ng iw wireless-tools bluez wavemon \
+        \
+        # Web y TLS
+        mitmproxy ffuf gobuster whatweb nikto sqlmap sslscan wafw00f \
+        httpie \
+        \
+        # Criptografía
+        openssl gnupg age \
+        \
+        # Linux y auditoría
+        lynis lsof strace auditd chkrootkit rkhunter inotify-tools \
+        \
+        # Forense, malware y análisis de tráfico
+        sleuthkit yara clamav binwalk exiftool foremost zeek suricata \
+        \
+        # Ingeniería inversa
+        gdb radare2 checksec \
+        \
+        # Bases de datos y utilidades
+        sqlite3 postgresql-client mariadb-client redis-tools jq yq \
+        ripgrep fd-find fzf tmux shellcheck git \
+        \
+        # Python y automatización
+        python3 python3-venv python3-pip pipx
 
-    # Web y TLS
-    mitmproxy ffuf gobuster whatweb nikto sqlmap sslscan wafw00f
-    httpie
+    if [[ $? -eq 0 ]]; then
+        echo -e "${GREEN}Paquetes de ciberseguridad instalados correctamente.${NC}"
+    else
+        echo -e "${RED}Se han producido errores durante la instalación.${NC}"
+    fi
 
-    # Contraseñas / criptografía
-    john hashcat hydra openssl gnupg age
-
-    # Linux / auditoría
-    lynis lsof strace auditd chkrootkit rkhunter inotify-tools
-
-    # Forense / malware / análisis de tráfico
-    sleuthkit yara clamav binwalk exiftool foremost zeek suricata
-
-    # Ingeniería inversa
-    gdb radare2 checksec
-
-    # Bases de datos y utilidades
-    sqlite3 postgresql-client mariadb-client redis-tools jq yq
-    ripgrep fd-find fzf tmux shellcheck git
-    python3 python3-venv python3-pip pipx
-    
-    echo "Paquetes de ciberseguridad instalados..."
 else
     echo "Continuando con la instalación..."
 fi
