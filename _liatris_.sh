@@ -38,20 +38,21 @@ echo -e "${YELLOW}Instalar herramientas de hacking y básicos de Linux:${NC}"
 read -r -p "¿Quieres instalar herramientas de pentesting? (s/n): " respuestainstalaciones
 
 if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
+
     # Comprobar permisos de administrador
     if [[ $EUID -ne 0 ]]; then
         echo -e "${RED}Ejecuta este script como root.${NC}"
         exit 1
     fi
 
+    # Actualizar repositorios
     echo -e "${YELLOW}Actualizando repositorios...${NC}"
 
-    apt update || {
+    if ! apt update; then
         echo -e "${RED}Error actualizando repositorios.${NC}"
         exit 1
-    }
+    fi
 
-    # Lista de paquetes
     paquetes=(
         # Red y reconocimiento
         nmap masscan arp-scan fping traceroute mtr-tiny
@@ -72,8 +73,8 @@ if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
         lynis lsof strace auditd chkrootkit rkhunter
         inotify-tools
         # Forense y análisis de malware
-        sleuthkit yara clamav binwalk exiftool foremost
-        zeek suricata
+        sleuthkit yara clamav binwalk libimage-exiftool-perl
+        foremost zeek suricata
         # Ingeniería inversa
         gdb radare2 checksec
         # Bases de datos y utilidades
@@ -83,11 +84,48 @@ if [[ "$respuestainstalaciones" =~ ^[sS]$ ]]; then
         python3 python3-venv python3-pip pipx
     )
 
-    echo -e "${YELLOW}Instalando ${#paquetes[@]} paquetes...${NC}"
-    if apt install -y "${paquetes[@]}"; then
-        echo -e "${GREEN}Paquetes de ciberseguridad instalados correctamente.${NC}"
+    # Comprobar disponibilidad de paquetes
+    echo -e "${YELLOW}Comprobando disponibilidad de paquetes...${NC}"
+
+    paquetes_disponibles=()
+    paquetes_no_disponibles=()
+
+    for paquete in "${paquetes[@]}"; do
+        candidato=$(apt-cache policy "$paquete" |
+            awk '/Candidate:/ {print $2; exit}')
+
+        if [[ -n "$candidato" && "$candidato" != "(none)" ]]; then
+            paquetes_disponibles+=("$paquete")
+        else
+            paquetes_no_disponibles+=("$paquete")
+        fi
+    done
+
+    echo ""
+    echo -e "${GREEN}Paquetes disponibles: ${#paquetes_disponibles[@]}${NC}"
+    echo -e "${RED}Paquetes no disponibles: ${#paquetes_no_disponibles[@]}${NC}"
+
+    if [[ ${#paquetes_no_disponibles[@]} -gt 0 ]]; then
+        echo ""
+        echo -e "${YELLOW}Paquetes omitidos:${NC}"
+
+        printf ' - %s\n' "${paquetes_no_disponibles[@]}"
+    fi
+
+    # Instalación
+    if [[ ${#paquetes_disponibles[@]} -gt 0 ]]; then
+        echo ""
+        echo -e "${YELLOW}Instalando ${#paquetes_disponibles[@]} herramientas...${NC}"
+
+        if apt install -y "${paquetes_disponibles[@]}"; then
+            echo ""
+            echo -e "${GREEN}Herramientas instaladas correctamente.${NC}"
+        else
+            echo ""
+            echo -e "${RED}Se han producido errores durante la instalación.${NC}"
+        fi
     else
-        echo -e "${RED}Se han producido errores durante la instalación.${NC}"
+        echo -e "${RED}No hay paquetes disponibles para instalar.${NC}"
     fi
 else
     echo "Continuando con la instalación..."
